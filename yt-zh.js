@@ -3,7 +3,32 @@
   var body = $response.body;
   if (!body) return $done({});
   var data;
-  try { data = JSON.parse(body); } catch (e) { return $done({}); }
+  try { data = JSON.parse(body); } catch (e) {
+    // srv3 XML: <p t=".." d=".."><s>text</s>...</p>
+    var ps = body.match(/<p [^>]*>[\s\S]*?<\/p>/g);
+    if (!ps) return $done({});
+    var texts = ps.map(function(p){ return p.replace(/<[^>]+>/g,"").trim(); });
+    var idx = texts.map(function(t,i){return i;}).filter(function(i){return texts[i];});
+    if (!idx.length) return $done({});
+    var q2 = idx.map(function(i){return texts[i];}).join("\n");
+    var url2 = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=" + encodeURIComponent(q2.slice(0,4000));
+    $httpClient.get(url2, function(err, resp, b){
+      try {
+        var r = JSON.parse(b);
+        var lines = r[0].map(function(x){return x[0];}).join("").split("\n");
+        var n = 0;
+        var out = body.replace(/<p [^>]*>[\s\S]*?<\/p>/g, function(p){
+          var t = p.replace(/<[^>]+>/g,"").trim();
+          if (!t) return p;
+          var zh = (lines[n++]||"").trim();
+          if (!zh || zh === t) return p;
+          return p.replace(/<\/p>$/, "<s>\n" + zh.replace(/&/g,"&amp;").replace(/</g,"&lt;") + "</s></p>");
+        });
+        $done({ body: out });
+      } catch(e2){ $done({}); }
+    });
+    return;
+  }
   if (!data.events) return $done({});
   var items = [];
   data.events.forEach(function (ev, i) {
@@ -39,3 +64,4 @@
     });
   });
 })();
+// XML fallback handled in yt-zh2
