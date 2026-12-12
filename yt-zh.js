@@ -22,7 +22,7 @@
           if (!t) return p;
           var zh = (lines[n++]||"").trim();
           if (!zh || zh === t) return p;
-          return p.replace(/<\/p>$/, "<s>\n" + zh.replace(/&/g,"&amp;").replace(/</g,"&lt;") + "</s></p>");
+          var esc=function(x){return x.replace(/&/g,"&amp;").replace(/</g,"&lt;");}; return p.replace(/<s[\s\S]*?<\/s>/g,"").replace(/<\/p>$/, "<s>" + esc(t) + "\n" + esc(zh) + "</s></p>");
         });
         $done({ body: out });
       } catch(e2){ $done({}); }
