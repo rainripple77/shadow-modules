@@ -1,0 +1,9 @@
+#!name=YouTube 简中字幕 (own)
+#!desc=Intercept timedtext, append Google-translated Simplified Chinese line. Maintained in rainripple77/shadow-modules.
+#!author=rainripple77
+
+[Script]
+yt-zh = type=http-response, pattern=^https?:\/\/(www|m)\.youtube\.com\/api\/timedtext, requires-body=1, max-size=10485760, timeout=30, engine=jsc, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/yt-zh.js
+
+[MITM]
+hostname = %APPEND% www.youtube.com, m.youtube.com
