@@ -1,0 +1,24 @@
+#!name=腾讯视频去广告 (own)
+#!desc=去开屏/片头/暂停/首页信息流广告，精简详情页与个人中心。源 Hey-sayiwanna/Surge-Modules v1.32（适配腾讯视频 9.04.90），汐澜改小火箭语法。首次启用建议卸载重装腾讯视频清广告缓存。Maintained in rainripple77/shadow-modules.
+#!author=rainripple77
+
+[Rule]
+IP-CIDR,119.29.29.98/32,REJECT,no-resolve
+DOMAIN,iacc.stgw.qq.com,REJECT
+DOMAIN,tacc.video.qq.com,REJECT
+DOMAIN,v6-accvideo.wns.qq.com,REJECT
+DOMAIN,accvideo.wns.qq.com,REJECT
+DOMAIN,disp-qryapi.3g.qq.com,REJECT
+DOMAIN,pgdt.gtimg.cn,REJECT
+DOMAIN,pgdt.ugdtimg.com,REJECT
+DOMAIN,adsmind.gdtimg.com,REJECT
+DOMAIN,adsmind.ugdtimg.com,REJECT
+DOMAIN,qzs.gdtimg.com,REJECT
+
+[Script]
+TxVideo-tRPC-Req = type=http-request, pattern=^https?:\/\/i\.video\.qq\.com\/(?:\?.*)?$, requires-body=1, max-size=524288, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219a
+TxVideo-Binary-Resp = type=http-response, pattern=^https?:\/\/(?:i\.video\.qq\.com\/|iacc\.qq\.com\/|config\.ab\.qq\.com\/tab\/GetTabRemoteConfig)(?:\?.*)?$, requires-body=1, max-size=2097152, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219a
+TxVideo-RDelivery-Resp = type=http-response, pattern=^https:\/\/rdelivery\.qq\.com\/v1\/sdkconfig\/get(?:\?.*)?$, requires-body=1, max-size=262144, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219a
+
+[MITM]
+hostname = %APPEND% i.video.qq.com, iacc.qq.com, config.ab.qq.com, rdelivery.qq.com
