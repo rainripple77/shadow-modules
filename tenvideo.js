@@ -86,8 +86,7 @@ if ((isGetCookie = typeof $request !== `undefined`)) {
 		$.log(`   \\ \V  \V / (_) \\ \V  \V /| |_| | || | | |_| |  `);
 		$.log(`    \\_/\\_/ \\___/ \\_/\\_/  \\__, |_|/ |_|\\__,_|  `);
 		$.log(`                         |___/ |__/           `);
-		await getNotice();
-		await getVersion();
+		// own copy: notice/version check to author domain removed
 		$.log(`\n当前版本：${currentVersion}  最新版本：${latestVersion}\n`);
 		$.version = `\n当前版本：${currentVersion}  最新版本：${latestVersion}\n`;
 		if(!txspCookie){
