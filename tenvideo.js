@@ -546,7 +546,7 @@ function getCookie() {
 			$.msg($.name, "⚠️ Cookie未找到", "不用请自行关闭重写!");
 		}
 	}
-	if($request && $request.method !=`OPTIONS` && $request.url.match(/\/trpc\.videosearch\.hot_rank\.HotRankServantHttp\/HotRankHttp/)){
+	if($request && $request.method !=`OPTIONS` && $request.url.match(/\/trpc\.videosearch\.hot_rank\.HotRankServantHttp\/HotRankHttp|\/trpc\.video_account_login\.web_login_trpc\.WebLoginTrpc\/NewRefresh/)){ // own copy: also capture refreshCookie from NewRefresh headers (HotRank no longer fired on desktop homepage, 2026-12-19)
 		let refreshCookie = $request.headers["Cookie"] || $request.headers["cookie"];
 		if (refreshCookie) {
 			if (typeof txspRefreshCookie === "undefined" || (txspRefreshCookie && txspRefreshCookie.length === 0)) {
