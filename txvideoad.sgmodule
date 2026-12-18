@@ -16,9 +16,9 @@ DOMAIN,adsmind.ugdtimg.com,REJECT
 DOMAIN,qzs.gdtimg.com,REJECT
 
 [Script]
-TxVideo-tRPC-Req = type=http-request, pattern=^https?:\/\/i\.video\.qq\.com\/(?:\?.*)?$, requires-body=1, max-size=524288, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219a
-TxVideo-Binary-Resp = type=http-response, pattern=^https?:\/\/(?:i\.video\.qq\.com\/|iacc\.qq\.com\/|config\.ab\.qq\.com\/tab\/GetTabRemoteConfig)(?:\?.*)?$, requires-body=1, max-size=2097152, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219a
-TxVideo-RDelivery-Resp = type=http-response, pattern=^https:\/\/rdelivery\.qq\.com\/v1\/sdkconfig\/get(?:\?.*)?$, requires-body=1, max-size=262144, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219a
+TxVideo-tRPC-Req = type=http-request, pattern=^https?:\/\/i\.video\.qq\.com\/(?:\?.*)?$, requires-body=1, binary-body-mode=1, max-size=524288, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219b
+TxVideo-Binary-Resp = type=http-response, pattern=^https?:\/\/(?:i\.video\.qq\.com\/|iacc\.qq\.com\/|config\.ab\.qq\.com\/tab\/GetTabRemoteConfig)(?:\?.*)?$, requires-body=1, binary-body-mode=1, max-size=2097152, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219b
+TxVideo-RDelivery-Resp = type=http-response, pattern=^https:\/\/rdelivery\.qq\.com\/v1\/sdkconfig\/get(?:\?.*)?$, requires-body=1, max-size=262144, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/txvideoad.js?v=20261219b
 
 [MITM]
 hostname = %APPEND% i.video.qq.com, iacc.qq.com, config.ab.qq.com, rdelivery.qq.com
