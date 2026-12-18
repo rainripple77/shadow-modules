@@ -538,9 +538,9 @@ function getCookie() {
 			} else if (txsp !== txspCookie) {
 				$.setdata(txsp, "txspCookie");
 				$.log(`Cookie: ${txsp}`);
-				$.msg($.name, "🎉 Cookie更新成功", "不用请自行关闭重写!");
+				$.log("Cookie更新成功(静默)"); // own copy: silent refresh
 			} else {
-				$.msg($.name, "⚠️ Cookie未变动 跳过更新", "不用请自行关闭重写!");
+				$.log("Cookie未变动(静默)");
 			}
 		} else {
 			$.msg($.name, "⚠️ Cookie未找到", "不用请自行关闭重写!");
@@ -556,9 +556,9 @@ function getCookie() {
 			} else if (refreshCookie !== txspRefreshCookie) {
 				$.setdata(refreshCookie, "txspRefreshCookie");
 				$.log(`Cookie: ${refreshCookie}`);
-				$.msg($.name, "🎉 refreshCookie更新成功", "不用请自行关闭重写!");
+				$.log("refreshCookie更新成功(静默)");
 			} else {
-				$.msg($.name, "⚠️ refreshCookie未变动 跳过更新", "不用请自行关闭重写!");
+				$.log("refreshCookie未变动(静默)");
 			}
 		} else {
 			$.msg($.name, "⚠️ refreshCookie未找到", "不用请自行关闭重写!");
@@ -574,9 +574,9 @@ function getCookie() {
 			} else if (refreshBody !== txspRefreshBody) {
 				$.setdata(refreshBody, "txspRefreshBody");
 				$.log(`refreshBody: ${refreshBody}`);
-				$.msg($.name, "🎉 refreshBody更新成功", "不用请自行关闭重写!");
+				$.log("refreshBody更新成功(静默)");
 			} else {
-				$.msg($.name, "⚠️ refreshBody未变动 跳过更新", "不用请自行关闭重写!");
+				$.log("refreshBody未变动(静默)");
 			}
 		}
 	}
