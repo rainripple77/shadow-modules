@@ -634,6 +634,12 @@ async function getVersion() {
 }
 
 async function SendMsg() {
+	// own copy: multi-point cron runs silently when already checked in;
+	// notify only on a fresh success or a failure (2026-12-19)
+	if (!/成功|失败/.test($.taskInfo || "") && (isTxspCheckIn || /已签到/.test($.taskInfo || "") || (month_limit !== "" && month_received_score === month_limit))) {
+		$.info(`已签到或无新结果，静默不通知（多点兜底）`);
+		return;
+	}
 	if (Notify > 0) {
 		if ($.isNode()) {
 			await notify.sendNotify($.name, `${$.version}\n\n${$.desc}`);
