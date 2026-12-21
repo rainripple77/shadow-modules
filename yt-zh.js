@@ -34,7 +34,7 @@
   function translate(texts, apply) {
     $httpClient.post(
       { url: RELAY, headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ lines: texts }), timeout: 20 },
+        body: JSON.stringify({ lines: texts }), timeout: 50 },
       function (err, resp, b) {
         try {
           if (err || !resp || resp.status !== 200) throw new Error("relay");
