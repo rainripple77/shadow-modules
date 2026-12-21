@@ -1,4 +1,4 @@
-// yt-web.js v6 (prepared 2026-12-21, pending LGF approval to upload).
+// yt-web.js v8 (prepared 2026-12-21, pending LGF approval to upload).
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
 // embedded data is not being cleaned — its embedding format may not be
@@ -22,7 +22,10 @@
     actionCompanionAdRenderer: 1, videoMastheadAdPrimaryVideoRenderer: 1,
     videoMastheadAdAdvertiserInfoRenderer: 1,
     promotedSparklesTextSearchRenderer: 1, instreamVideoAdRenderer: 1,
-    linearAdSequenceRenderer: 1, adPlacementRenderer: 1
+    linearAdSequenceRenderer: 1, adPlacementRenderer: 1,
+    brandVideoSingletonRenderer: 1, brandVideoShelfRenderer: 1,
+    bannerPromoRenderer: 1, statementBannerRenderer: 1,
+    adBreakServiceRenderer: 1
   };
 
   function isAdItem(item) {
@@ -85,7 +88,8 @@
 
   var AD_TOKENS = ["adPlacements", "promoted", "adSlot", "playerAds",
     "adBreak", "inFeedAd", "displayAd", "searchPyv", "actionCompanionAd",
-    "mastheadAd", "instreamVideoAd", "linearAdSequence", "adPlacement"];
+    "mastheadAd", "instreamVideoAd", "linearAdSequence", "adPlacement",
+    "brandVideo", "bannerPromo", "statementBanner"];
   function rewriteEmbedded(text, names) {
     var changed = false;
     for (var m = 0; m < names.length; m++) {
@@ -156,7 +160,7 @@
     // embedded, renaming ad keys/renderers in the raw HTML makes the
     // client skip them. Covers script-element JSON our finder misses.
     var renamedHtml = html.replace(
-      /"(adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams|adBreakRenderer|adSlotRenderer|displayAdRenderer|promotedVideoRenderer|promotedSparklesWebRenderer|compactPromotedVideoRenderer|searchPyvRenderer|inFeedAdLayoutRenderer|actionCompanionAdRenderer|videoMastheadAdPrimaryVideoRenderer|videoMastheadAdAdvertiserInfoRenderer|promotedSparklesTextSearchRenderer|instreamVideoAdRenderer|linearAdSequenceRenderer|adPlacementRenderer)"/g,
+      /"([A-Za-z]*[Aa]d[A-Za-z]*Renderer|promoted[A-Za-z]*Renderer|brandVideo[A-Za-z]*Renderer|bannerPromoRenderer|statementBannerRenderer|adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams)"/g,
       '"no_$1"');
     if (renamedHtml === body) { $done({}); return; }
     $done({ body: renamedHtml });
