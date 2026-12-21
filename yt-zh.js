@@ -1,4 +1,4 @@
-// YouTube timedtext -> merged-sentence bilingual subtitles. (s9)
+// YouTube timedtext -> merged-sentence bilingual subtitles. (s10)
 // Adjacent caption fragments are merged into complete sentences first
 // (sentence end wins; a group may span up to ~9s / 120 chars, with a
 // small allowance when the next fragment completes the sentence).
@@ -27,6 +27,28 @@
     var han = (sample.match(/[\u4e00-\u9fff]/g) || []).length;
     var latin = (sample.match(/[A-Za-z]/g) || []).length;
     return han >= 20 && han > latin;
+  }
+
+  // Chinese videos often only have an auto-generated English caption
+  // track; translating it back wastes quota the moment the video opens.
+  // Check the video title first: Han-dominant title -> skip entirely.
+  // Lookup failure or timeout falls through to normal translation.
+  function titleGate(proceed) {
+    var vm = /[?&]v=([A-Za-z0-9_-]{6,})/.exec(reqUrl);
+    if (!vm) return proceed();
+    var oembed = "https://www.youtube.com/oembed?format=json&url=" +
+      encodeURIComponent("https://www.youtube.com/watch?v=" + vm[1]);
+    $httpClient.get({ url: oembed, timeout: 2 }, function (err, resp, b) {
+      try {
+        if (err || !resp || resp.status !== 200) throw new Error("oembed");
+        var title = String(JSON.parse(b).title || "");
+        if (/[\u3040-\u30ff]/.test(title)) return proceed(); // Japanese
+        var han = (title.match(/[\u4e00-\u9fff]/g) || []).length;
+        var latin = (title.match(/[A-Za-z]/g) || []).length;
+        if (han >= 6 && han * 2 > latin) return $done({}); // Chinese video
+      } catch (e) {}
+      proceed();
+    });
   }
 
   function clean(t) { return String(t || "").replace(/\s+/g, " ").trim(); }
@@ -98,7 +120,7 @@
     if (!items.length) return $done({});
     if (looksChinese(items.map(function (x) { return x.text; }))) return $done({});
     var groups = groupItems(items);
-    translate(groups.map(function (g) { return g.text; }), function (zhLines) {
+    titleGate(function () { translate(groups.map(function (g) { return g.text; }), function (zhLines) {
       if (!zhLines) return $done({});
       groups.forEach(function (g, j) {
         var zh = zhLines[j];
@@ -113,7 +135,7 @@
         }
       });
       $done({ body: JSON.stringify(data) });
-    });
+    }); });
     return;
   }
 
@@ -134,7 +156,7 @@
   if (!xItems.length) return $done({});
   if (looksChinese(xItems.map(function (x) { return x.text; }))) return $done({});
   var xGroups = groupItems(xItems);
-  translate(xGroups.map(function (g) { return g.text; }), function (zhLines) {
+  titleGate(function () { translate(xGroups.map(function (g) { return g.text; }), function (zhLines) {
     if (!zhLines) return $done({});
     var esc = function (x) { return x.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
     var replacement = {}; // p index -> new markup ("" removes it)
@@ -156,5 +178,5 @@
       return replacement.hasOwnProperty(n) ? replacement[n] : whole;
     });
     $done({ body: out });
-  });
+  }); });
 })();
