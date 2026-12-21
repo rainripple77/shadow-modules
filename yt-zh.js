@@ -40,7 +40,7 @@
           if (err || !resp || resp.status !== 200) throw new Error("relay");
           var lines = JSON.parse(b).lines;
           if (!lines || lines.length !== texts.length) throw new Error("count");
-          apply(lines.map(function (x) { return String(x || "").trim(); }));
+          apply(lines.map(function (x) { return "·" + String(x || "").trim(); }));
         } catch (e) {
           googleFallback(texts, apply);
         }
