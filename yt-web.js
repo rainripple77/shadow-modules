@@ -1,4 +1,4 @@
-// yt-web.js v17 (v16 + hide Open App header button) (2026-12-21). First-screen HTML embeds data with hex-escaped
+// yt-web.js v18 (v16 + strip apple-itunes-app Smart App Banner meta) (2026-12-21). First-screen HTML embeds data with hex-escaped
 // quotes; rename ad keys/renderers in both literal and escaped forms.
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
@@ -163,12 +163,7 @@
     var adName = "(adSlotRenderer|inFeedAdLayoutRenderer|displayAdRenderer|promotedVideoRenderer|promotedSparklesWebRenderer|searchPyvRenderer|actionCompanionAdRenderer|mastheadAdRenderer|instreamVideoAdRenderer|linearAdSequenceRenderer|adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams)";
     var renamedHtml = html.replace(new RegExp('"' + adName + '"', "g"), '"no_$1"');
     renamedHtml = renamedHtml.replace(new RegExp("\\\\x22" + adName + "\\\\x22", "g"), "\\x22no_$1\\x22");
-    var hideCss = "<style>ytm-mobile-topbar-renderer [aria-label=\"打开App\"],ytm-mobile-topbar-renderer [aria-label=\"Open App\"],ytm-mobile-topbar-renderer [aria-label=\"打开应用\"]{display:none!important}</style>";
-    if (renamedHtml.indexOf("</head>") >= 0) {
-      renamedHtml = renamedHtml.replace("</head>", hideCss + "</head>");
-    } else {
-      renamedHtml = hideCss + renamedHtml;
-    }
+    renamedHtml = renamedHtml.replace(/<meta[^>]*name=["']apple-itunes-app["'][^>]*>/gi, "");
     $done({ body: renamedHtml });
   } catch (e) {
     $done({});
