@@ -1,12 +1,11 @@
-// yt-web.js v5 (prepared 2026-12-21, pending LGF approval to upload).
-// v4 device result: in-feed scroll clean, video ads gone, but homepage
-// first sponsored item remained and every video start lagged 2-3s vs
-// module disabled. v5: (1) get_watch/player JSON uses fast text rename
-// of ad keys instead of full parse+stringify; (2) module pattern drops
-// next/guide/watch/reel endpoints (large, not needed for ads) so fewer
-// responses are buffered; (3) embedded/browse cleaning also deletes
-// ad-renderer keys nested as object values, not only array items.
-// Fail-open everywhere.
+// yt-web.js v6 (prepared 2026-12-21, pending LGF approval to upload).
+// v5 device result: homepage first sponsored item only on first open;
+// navigating away and back (browse JSON) is clean. So first-screen HTML
+// embedded data is not being cleaned — its embedding format may not be
+// an assignment our finder recognises (some pages carry the JSON in a
+// dedicated script element). v6 adds a format-agnostic fallback for
+// HTML: rename every ad key/renderer name in the raw text, same trick
+// as the get_watch path. Fail-open everywhere.
 
 (function () {
   var body = (typeof $response !== "undefined" && $response) ? $response.body : null;
@@ -152,8 +151,15 @@
       "ytInitialPlayerResponse",
       "ytInitialData"
     ]);
-    if (rewritten === null) { $done({}); return; }
-    $done({ body: rewritten });
+    var html = (rewritten === null) ? body : rewritten;
+    // Format-agnostic fallback: whatever way the first-screen JSON is
+    // embedded, renaming ad keys/renderers in the raw HTML makes the
+    // client skip them. Covers script-element JSON our finder misses.
+    var renamedHtml = html.replace(
+      /"(adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams|adBreakRenderer|adSlotRenderer|displayAdRenderer|promotedVideoRenderer|promotedSparklesWebRenderer|compactPromotedVideoRenderer|searchPyvRenderer|inFeedAdLayoutRenderer|actionCompanionAdRenderer|videoMastheadAdPrimaryVideoRenderer|videoMastheadAdAdvertiserInfoRenderer|promotedSparklesTextSearchRenderer|instreamVideoAdRenderer|linearAdSequenceRenderer|adPlacementRenderer)"/g,
+      '"no_$1"');
+    if (renamedHtml === body) { $done({}); return; }
+    $done({ body: renamedHtml });
   } catch (e) {
     $done({});
   }
