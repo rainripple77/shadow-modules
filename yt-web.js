@@ -1,4 +1,4 @@
-// yt-web.js v13 (2026-12-21). First-screen HTML embeds data with hex-escaped
+// yt-web.js v14 (= v12, injection removed after failed test) (2026-12-21). First-screen HTML embeds data with hex-escaped
 // quotes; rename ad keys/renderers in both literal and escaped forms.
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
@@ -163,12 +163,7 @@
     var adName = "(adSlotRenderer|inFeedAdLayoutRenderer|displayAdRenderer|promotedVideoRenderer|promotedSparklesWebRenderer|searchPyvRenderer|actionCompanionAdRenderer|mastheadAdRenderer|instreamVideoAdRenderer|linearAdSequenceRenderer|adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams)";
     var renamedHtml = html.replace(new RegExp('"' + adName + '"', "g"), '"no_$1"');
     renamedHtml = renamedHtml.replace(new RegExp("\\\\x22" + adName + "\\\\x22", "g"), "\\x22no_$1\\x22");
-    var inject = "<script>(function(){try{Object.defineProperty(document,'hidden',{get:function(){return false;}});Object.defineProperty(document,'visibilityState',{get:function(){return 'visible';}});document.addEventListener('visibilitychange',function(e){e.stopImmediatePropagation();},true);document.addEventListener('webkitvisibilitychange',function(e){e.stopImmediatePropagation();},true);}catch(e){}})();<\/script>";
-    if (renamedHtml.indexOf("</head>") >= 0) {
-      renamedHtml = renamedHtml.replace("</head>", inject + "</head>");
-    } else {
-      renamedHtml = inject + renamedHtml;
-    }
+    if (renamedHtml === body) { $done({}); return; }
     $done({ body: renamedHtml });
   } catch (e) {
     $done({});
