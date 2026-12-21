@@ -1,4 +1,4 @@
-// YouTube timedtext -> merged-sentence bilingual subtitles. (s8)
+// YouTube timedtext -> merged-sentence bilingual subtitles. (s9)
 // Adjacent caption fragments are merged into complete sentences first
 // (sentence end wins; a group may span up to ~9s / 120 chars, with a
 // small allowance when the next fragment completes the sentence).
@@ -18,6 +18,16 @@
   var MAX_GAP_MS = 1200;  // silence longer than this breaks a group
   var body = $response.body;
   if (!body) return $done({});
+  // Already-Chinese caption track: never spend translation quota on it.
+  var reqUrl = (typeof $request !== "undefined" && $request.url) || "";
+  if (/[?&](lang|tlang)=zh([-_]|&|$)/i.test(reqUrl)) return $done({});
+  function looksChinese(texts) {
+    var sample = texts.join(" ").slice(0, 4000);
+    if (/[\u3040-\u30ff]/.test(sample)) return false; // Japanese kana
+    var han = (sample.match(/[\u4e00-\u9fff]/g) || []).length;
+    var latin = (sample.match(/[A-Za-z]/g) || []).length;
+    return han >= 20 && han > latin;
+  }
 
   function clean(t) { return String(t || "").replace(/\s+/g, " ").trim(); }
   function sentenceEnd(t) { return /[.!?。！？]["'”’)\]]*$/.test(t); }
@@ -86,6 +96,7 @@
       items.push({ i: i, text: t, start: start, end: start + (ev.dDurationMs || 2000) });
     });
     if (!items.length) return $done({});
+    if (looksChinese(items.map(function (x) { return x.text; }))) return $done({});
     var groups = groupItems(items);
     translate(groups.map(function (g) { return g.text; }), function (zhLines) {
       if (!zhLines) return $done({});
@@ -121,6 +132,7 @@
     return { i: i, text: p.text, start: p.start, end: p.end };
   }).filter(function (x) { return x.text && !/^(\[.*\]|\(.*\)|[\s♪♫]+)$/.test(x.text); });
   if (!xItems.length) return $done({});
+  if (looksChinese(xItems.map(function (x) { return x.text; }))) return $done({});
   var xGroups = groupItems(xItems);
   translate(xGroups.map(function (g) { return g.text; }), function (zhLines) {
     if (!zhLines) return $done({});

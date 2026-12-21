@@ -1,9 +1,9 @@
 #!name=YouTube 简中字幕 (own)
-#!desc=Intercept timedtext, merge fragments into complete sentences (~9s cap), append Simplified Chinese via self-hosted relay (Gemini, Google fallback inside relay). Maintained in rainripple77/shadow-modules.
+#!desc=Intercept timedtext, merge fragments into complete sentences (~9s cap), skip already-Chinese tracks, append Simplified Chinese via self-hosted relay (Gemini, Google fallback inside relay). Maintained in rainripple77/shadow-modules.
 #!author=rainripple77
 
 [Script]
-yt-zh = type=http-response, pattern=^https?:\/\/[^\/]+\/api\/timedtext, requires-body=1, max-size=10485760, timeout=60, engine=jsc, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/yt-zh.js?v=20261221s8
+yt-zh = type=http-response, pattern=^https?:\/\/[^\/]+\/api\/timedtext, requires-body=1, max-size=10485760, timeout=60, engine=jsc, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/yt-zh.js?v=20261221s9
 
 [MITM]
 hostname = %APPEND% www.youtube.com, m.youtube.com, *.youtube.com, youtubei.googleapis.com
