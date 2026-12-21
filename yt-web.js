@@ -1,4 +1,4 @@
-// yt-web.js v8 (prepared 2026-12-21, pending LGF approval to upload).
+// yt-web.js v9 DEBUG (temporary diagnostic, remove after test).
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
 // embedded data is not being cleaned — its embedding format may not be
@@ -162,6 +162,8 @@
     var renamedHtml = html.replace(
       /"([A-Za-z]*[Aa]d[A-Za-z]*Renderer|promoted[A-Za-z]*Renderer|brandVideo[A-Za-z]*Renderer|bannerPromoRenderer|statementBannerRenderer|adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams)"/g,
       '"no_$1"');
+    var hits = (renamedHtml.match(/"no_/g) || []).length;
+    try { $notification.post("yt-web debug", "HTML processed", "renames=" + hits + " len=" + body.length); } catch (e) {}
     if (renamedHtml === body) { $done({}); return; }
     $done({ body: renamedHtml });
   } catch (e) {
