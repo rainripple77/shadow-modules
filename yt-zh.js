@@ -1,4 +1,4 @@
-// YouTube timedtext -> merged-sentence bilingual subtitles. (s12)
+// YouTube timedtext -> merged-sentence bilingual subtitles. (s14)
 // Adjacent caption fragments are merged into complete sentences first
 // (sentence end wins; a group may span up to ~9s / 120 chars, with a
 // small allowance when the next fragment completes the sentence).
@@ -144,7 +144,9 @@
         var zh = zhLines[j];
         var first = data.events[g.items[0].i];
         first.tStartMs = g.start;
-        first.dDurationMs = Math.max(g.end - g.start, 1000);
+        var nextStart = (j + 1 < groups.length) ? groups[j + 1].start : g.end;
+        // Never overlap the next group: rolling captions would stack.
+        first.dDurationMs = Math.max(Math.min(g.end, nextStart) - g.start, 500);
         first.segs = [{ utf8: zh ? zh : g.text }]; // Chinese only
         for (var k = 1; k < g.items.length; k++) {
           var ev = data.events[g.items[k].i];
@@ -182,7 +184,8 @@
       var zh = zhLines[j];
       var firstIdx = g.items[0].i;
       var attrs = ps[firstIdx].attrs;
-      var dur = Math.max(g.end - g.start, 1000);
+      var xNext = (j + 1 < xGroups.length) ? xGroups[j + 1].start : g.end;
+      var dur = Math.max(Math.min(g.end, xNext) - g.start, 500);
       attrs = / d="\d+"/.test(attrs)
         ? attrs.replace(/ d="\d+"/, ' d="' + dur + '"')
         : attrs + ' d="' + dur + '"';
