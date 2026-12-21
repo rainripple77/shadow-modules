@@ -1,15 +1,61 @@
-// YouTube timedtext -> append Simplified Chinese line. (s7)
-// All translation happens in the self-hosted relay on DediRock: Gemini
-// first, Google whole-sentence fallback inside the relay (· prefix),
-// original line if both fail. This script never calls Google itself.
-// If the relay is unreachable, the original timedtext is returned
-// unchanged, so English subtitles still load instead of erroring.
+// YouTube timedtext -> merged-sentence bilingual subtitles. (s8)
+// Adjacent caption fragments are merged into complete sentences first
+// (sentence end wins; a group may span up to ~9s / 120 chars, with a
+// small allowance when the next fragment completes the sentence).
+// Only over-long sentences split, at fragment boundaries, so no word
+// is ever dropped. Merged sentences go to the self-hosted relay on
+// DediRock (Gemini first, Google fallback inside the relay marked
+// with a leading dot, original text if both fail). If the relay is
+// unreachable, the original timedtext is returned unchanged.
 // Relay auth is by source IP (traffic routed via Reality-L), so no
 // secret lives in this public script.
 (function () {
-  var RELAY = "http://192.236.226.48:8791/translate"; // DediRock; Shadowrocket rule routes this IP via Reality-L so source IP is the BandwagonHost exit
+  var RELAY = "http://192.236.226.48:8791/translate";
+  var MAX_MS = 9000;      // preferred max display time per group
+  var HARD_MS = 11000;    // allowance if it completes the sentence
+  var MAX_CHARS = 120;    // preferred max English chars per group
+  var HARD_CHARS = 140;
+  var MAX_GAP_MS = 1200;  // silence longer than this breaks a group
   var body = $response.body;
   if (!body) return $done({});
+
+  function clean(t) { return String(t || "").replace(/\s+/g, " ").trim(); }
+  function sentenceEnd(t) { return /[.!?。！？]["'”’)\]]*$/.test(t); }
+  function clauseEnd(t) { return /[,;:，；：]["'”’)\]]*$/.test(t); }
+
+  // items: [{start, end, text, ref}] -> groups: [{items, text, start, end}]
+  function groupItems(items) {
+    var groups = [], cur = null;
+    function flush() { if (cur) { groups.push(cur); cur = null; } }
+    items.forEach(function (it) {
+      if (!cur) {
+        cur = { items: [it], text: it.text, start: it.start, end: it.end };
+        return;
+      }
+      var prev = cur.items[cur.items.length - 1];
+      var joined = cur.text + " " + it.text;
+      var span = it.end - cur.start;
+      var gap = it.start - prev.end;
+      var speakerChange = /^[-–—]\s/.test(it.text);
+      var take = false;
+      if (!sentenceEnd(cur.text) && gap <= MAX_GAP_MS && !speakerChange) {
+        if (span <= MAX_MS && joined.length <= MAX_CHARS) take = true;
+        // Complete-sentence priority: stretch a bit to finish it.
+        else if (sentenceEnd(it.text) && span <= HARD_MS && joined.length <= HARD_CHARS) take = true;
+        // Very short group so far: keep going to a clause boundary.
+        else if (cur.end - cur.start < 3000 && clauseEnd(it.text) &&
+                 span <= HARD_MS && joined.length <= HARD_CHARS) take = true;
+      }
+      if (take) {
+        cur.items.push(it); cur.text = joined; cur.end = it.end;
+      } else {
+        flush();
+        cur = { items: [it], text: it.text, start: it.start, end: it.end };
+      }
+    });
+    flush();
+    return groups;
+  }
 
   function translate(texts, apply) {
     $httpClient.post(
@@ -20,9 +66,9 @@
           if (err || !resp || resp.status !== 200) throw new Error("relay");
           var lines = JSON.parse(b).lines;
           if (!lines || lines.length !== texts.length) throw new Error("count");
-          apply(lines.map(function (x) { return String(x || "").trim(); }));
+          apply(lines.map(function (x) { return clean(x); }));
         } catch (e) {
-          apply(null); // relay down: keep original subtitles, no error
+          apply(null); // relay down: original subtitles, no error
         }
       });
   }
@@ -34,15 +80,26 @@
     var items = [];
     data.events.forEach(function (ev, i) {
       if (!ev.segs) return;
-      var t = ev.segs.map(function (s) { return s.utf8 || ""; }).join("").trim();
-      if (t && !/^[\s♪♫\[\]()]+$/.test(t)) items.push({ i: i, t: t });
+      var t = clean(ev.segs.map(function (s) { return s.utf8 || ""; }).join(""));
+      if (!t || /^(\[.*\]|\(.*\)|[\s♪♫]+)$/.test(t)) return;
+      var start = ev.tStartMs || 0;
+      items.push({ i: i, text: t, start: start, end: start + (ev.dDurationMs || 2000) });
     });
     if (!items.length) return $done({});
-    translate(items.map(function (x) { return x.t; }), function (zhLines) {
+    var groups = groupItems(items);
+    translate(groups.map(function (g) { return g.text; }), function (zhLines) {
       if (!zhLines) return $done({});
-      items.forEach(function (it, j) {
+      groups.forEach(function (g, j) {
         var zh = zhLines[j];
-        if (zh && zh !== it.t) data.events[it.i].segs.push({ utf8: "\n" + zh });
+        var first = data.events[g.items[0].i];
+        first.tStartMs = g.start;
+        first.dDurationMs = Math.max(g.end - g.start, 1000);
+        first.segs = [{ utf8: (zh && zh !== g.text) ? g.text + "\n" + zh : g.text }];
+        for (var k = 1; k < g.items.length; k++) {
+          var ev = data.events[g.items[k].i];
+          ev.segs = [{ utf8: "" }];
+          ev.dDurationMs = 1;
+        }
       });
       $done({ body: JSON.stringify(data) });
     });
@@ -50,23 +107,41 @@
   }
 
   // srv3 XML
-  var ps = body.match(/<p [^>]*>[\s\S]*?<\/p>/g);
-  if (!ps) return $done({});
-  var texts = ps.map(function (p) { return p.replace(/<[^>]+>/g, "").trim(); });
-  var idx = texts.map(function (t, i) { return i; }).filter(function (i) { return texts[i]; });
-  if (!idx.length) return $done({});
-  translate(idx.map(function (i) { return texts[i]; }), function (zhLines) {
+  var pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/g;
+  var ps = [], m;
+  while ((m = pRe.exec(body)) !== null) {
+    var attrs = m[1];
+    var tAttr = / t="(\d+)"/.exec(attrs), dAttr = / d="(\d+)"/.exec(attrs);
+    var start = tAttr ? parseInt(tAttr[1], 10) : 0;
+    var dur = dAttr ? parseInt(dAttr[1], 10) : 2000;
+    var text = clean(m[2].replace(/<[^>]+>/g, ""));
+    ps.push({ attrs: attrs, start: start, end: start + dur, text: text });
+  }
+  var xItems = ps.map(function (p, i) {
+    return { i: i, text: p.text, start: p.start, end: p.end };
+  }).filter(function (x) { return x.text && !/^(\[.*\]|\(.*\)|[\s♪♫]+)$/.test(x.text); });
+  if (!xItems.length) return $done({});
+  var xGroups = groupItems(xItems);
+  translate(xGroups.map(function (g) { return g.text; }), function (zhLines) {
     if (!zhLines) return $done({});
-    var zhByIdx = {};
-    idx.forEach(function (i, j) { zhByIdx[i] = zhLines[j]; });
-    var n = -1;
     var esc = function (x) { return x.replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
-    var out = body.replace(/<p [^>]*>[\s\S]*?<\/p>/g, function (p) {
+    var replacement = {}; // p index -> new markup ("" removes it)
+    xGroups.forEach(function (g, j) {
+      var zh = zhLines[j];
+      var firstIdx = g.items[0].i;
+      var attrs = ps[firstIdx].attrs;
+      var dur = Math.max(g.end - g.start, 1000);
+      attrs = / d="\d+"/.test(attrs)
+        ? attrs.replace(/ d="\d+"/, ' d="' + dur + '"')
+        : attrs + ' d="' + dur + '"';
+      var content = (zh && zh !== g.text) ? g.text + "\n" + zh : g.text;
+      replacement[firstIdx] = "<p" + attrs + "><s>" + esc(content) + "</s></p>";
+      for (var k = 1; k < g.items.length; k++) replacement[g.items[k].i] = "";
+    });
+    var n = -1;
+    var out = body.replace(/<p\b[^>]*>[\s\S]*?<\/p>/g, function (whole) {
       n++;
-      var t = texts[n], zh = zhByIdx[n];
-      if (!t || !zh || zh === t) return p;
-      return p.replace(/<s[\s\S]*?<\/s>/g, "")
-              .replace(/<\/p>$/, "<s>" + esc(t) + "\n" + esc(zh) + "</s></p>");
+      return replacement.hasOwnProperty(n) ? replacement[n] : whole;
     });
     $done({ body: out });
   });
