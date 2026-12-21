@@ -1,4 +1,4 @@
-// yt-web.js v15 (no beacon rejects, lag test) (2026-12-21). First-screen HTML embeds data with hex-escaped
+// yt-web.js v16 (= v14 behavior, beacon rejects restored if v15 lag test shows no improvement) (2026-12-21). First-screen HTML embeds data with hex-escaped
 // quotes; rename ad keys/renderers in both literal and escaped forms.
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
