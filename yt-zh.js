@@ -1,4 +1,4 @@
-// YouTube timedtext -> merged-sentence bilingual subtitles. (s10)
+// YouTube timedtext -> merged-sentence bilingual subtitles. (s11)
 // Adjacent caption fragments are merged into complete sentences first
 // (sentence end wins; a group may span up to ~9s / 120 chars, with a
 // small allowance when the next fragment completes the sentence).
@@ -56,36 +56,54 @@
   function clauseEnd(t) { return /[,;:，；：]["'”’)\]]*$/.test(t); }
 
   // items: [{start, end, text, ref}] -> groups: [{items, text, start, end}]
+  // Complete sentences stay whole. An over-long sentence is cut only at
+  // punctuation (comma/semicolon/colon clause boundaries), never in the
+  // middle of a clause, unless it has no punctuation at all and blows
+  // past the hard cap.
   function groupItems(items) {
-    var groups = [], cur = null;
-    function flush() { if (cur) { groups.push(cur); cur = null; } }
+    var groups = [], cur = [];
+    function textOf(list) { return list.map(function (x) { return x.text; }).join(" "); }
+    function spanOf(list) { return list[list.length - 1].end - list[0].start; }
+    function flushList(list) {
+      if (!list.length) return;
+      groups.push({ items: list, text: textOf(list),
+                    start: list[0].start, end: list[list.length - 1].end });
+    }
+    function settle() {
+      // Cut over-long accumulation at the last clause boundary inside it.
+      while (cur.length > 1 &&
+             (spanOf(cur) > MAX_MS || textOf(cur).length > HARD_CHARS) &&
+             !sentenceEnd(textOf(cur))) {
+        var cut = -1;
+        for (var k = 0; k < cur.length - 1; k++) {
+          if (clauseEnd(cur[k].text)) cut = k;
+        }
+        if (cut >= 0) {
+          flushList(cur.slice(0, cut + 1));
+          cur = cur.slice(cut + 1);
+        } else if (spanOf(cur) > HARD_MS || textOf(cur).length > HARD_CHARS) {
+          // No punctuation to cut at: forced cut before the last fragment.
+          flushList(cur.slice(0, cur.length - 1));
+          cur = cur.slice(cur.length - 1);
+        } else break;
+      }
+    }
     items.forEach(function (it) {
-      if (!cur) {
-        cur = { items: [it], text: it.text, start: it.start, end: it.end };
-        return;
-      }
-      var prev = cur.items[cur.items.length - 1];
-      var joined = cur.text + " " + it.text;
-      var span = it.end - cur.start;
+      if (!cur.length) { cur = [it]; return; }
+      var prev = cur[cur.length - 1];
       var gap = it.start - prev.end;
-      var speakerChange = /^[-–—]\s/.test(it.text);
-      var take = false;
-      if (!sentenceEnd(cur.text) && gap <= MAX_GAP_MS && !speakerChange) {
-        if (span <= MAX_MS && joined.length <= MAX_CHARS) take = true;
-        // Complete-sentence priority: stretch a bit to finish it.
-        else if (sentenceEnd(it.text) && span <= HARD_MS && joined.length <= HARD_CHARS) take = true;
-        // Very short group so far: keep going to a clause boundary.
-        else if (cur.end - cur.start < 3000 && clauseEnd(it.text) &&
-                 span <= HARD_MS && joined.length <= HARD_CHARS) take = true;
+      var speakerChange = /^[-\u2013\u2014]\s/.test(it.text);
+      if (sentenceEnd(textOf(cur)) || gap > MAX_GAP_MS || speakerChange) {
+        flushList(cur); cur = [it]; return;
       }
-      if (take) {
-        cur.items.push(it); cur.text = joined; cur.end = it.end;
-      } else {
-        flush();
-        cur = { items: [it], text: it.text, start: it.start, end: it.end };
+      cur.push(it);
+      if (sentenceEnd(it.text) &&
+          spanOf(cur) <= HARD_MS && textOf(cur).length <= HARD_CHARS) {
+        flushList(cur); cur = []; return;
       }
+      settle();
     });
-    flush();
+    flushList(cur);
     return groups;
   }
 
