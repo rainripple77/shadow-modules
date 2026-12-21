@@ -1,0 +1,9 @@
+#!name=YouTube Web 去广告 (own)
+#!author=rainripple77
+#!desc=Strip ad fields from www/m.youtube.com youtubei JSON (Safari web). First-screen HTML ads may remain; disable this module to roll back.
+
+[Script]
+yt-web = type=http-response,pattern=^https:\/\/(www|m)\.youtube\.com\/youtubei\/v1\/(player|next|browse|search)(\?.*)?$,requires-body=1,max-size=10485760,timeout=10,engine=jsc,script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/yt-web.js
+
+[MITM]
+hostname = %APPEND% www.youtube.com, m.youtube.com
