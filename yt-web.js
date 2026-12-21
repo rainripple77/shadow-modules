@@ -1,10 +1,10 @@
-// yt-web.js v2 (prepared 2026-12-21, pending LGF approval to upload).
-// v1 only intercepted /youtubei/v1/(player|next|browse|search) JSON.
-// On-device test 2026-12-21: home first item sponsored, pre-roll ads still
-// appeared roughly every 5-6 videos. v2 additionally rewrites the
-// ytInitialData / ytInitialPlayerResponse JSON embedded in HTML pages
-// (first screen), and the module pattern is widened to watch/get_watch/
-// reel endpoints that some in-page navigations use. Fail-open everywhere.
+// yt-web.js v3 (prepared 2026-12-21, pending LGF approval to upload).
+// v2 still leaked on device. Connection records showed m.youtube.com
+// navigations use /youtubei/v1/get_watch, whose response is a JSON ARRAY
+// (ad keys under [0].playerResponse) — v2 only parsed bodies starting
+// with "{", so array responses fell through untouched. v3 parses array
+// roots too, tolerates the )]}' anti-XSSI prefix, and recognises
+// window["ytInitialData"] style embedded assignments. Fail-open everywhere.
 
 (function () {
   var body = (typeof $response !== "undefined" && $response) ? $response.body : null;
@@ -99,17 +99,30 @@
 
   try {
     var trimmed = body.replace(/^\s+/, "");
-    if (trimmed.charAt(0) === "{") {
-      // Plain youtubei JSON response: same behaviour as yt-web.js.
-      var data = JSON.parse(body);
+    // Tolerate Google's )]}' anti-XSSI prefix line before the JSON.
+    var prefix = "";
+    var jsonText = trimmed;
+    if (trimmed.indexOf(")]}'") === 0) {
+      var nl = trimmed.indexOf("\n");
+      if (nl >= 0) { prefix = trimmed.slice(0, nl + 1); jsonText = trimmed.slice(nl + 1); }
+    }
+    var first = jsonText.replace(/^\s+/, "").charAt(0);
+    if (first === "{" || first === "[") {
+      // youtubei JSON response. Object root for player/browse/next;
+      // ARRAY root for m.youtube.com get_watch ([0].playerResponse).
+      var data = JSON.parse(jsonText);
       if (!data || typeof data !== "object") { $done({}); return; }
       clean(data, 0);
-      $done({ body: JSON.stringify(data) });
+      $done({ body: prefix + JSON.stringify(data) });
       return;
     }
     var rewritten = rewriteEmbedded(body, [
       "var ytInitialPlayerResponse = ",
       "var ytInitialData = ",
+      "window[\"ytInitialPlayerResponse\"] = ",
+      "window[\"ytInitialData\"] = ",
+      "window.ytInitialPlayerResponse = ",
+      "window.ytInitialData = ",
       "ytInitialPlayerResponse = ",
       "ytInitialData = "
     ]);
