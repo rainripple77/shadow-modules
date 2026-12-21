@@ -1,10 +1,15 @@
-// yt-web.js v3 (prepared 2026-12-21, pending LGF approval to upload).
-// v2 still leaked on device. Connection records showed m.youtube.com
-// navigations use /youtubei/v1/get_watch, whose response is a JSON ARRAY
-// (ad keys under [0].playerResponse) — v2 only parsed bodies starting
-// with "{", so array responses fell through untouched. v3 parses array
-// roots too, tolerates the )]}' anti-XSSI prefix, and recognises
-// window["ytInitialData"] style embedded assignments. Fail-open everywhere.
+// yt-web.js v4 DRAFT (prepared 2026-12-21 in private work, NOT uploaded;
+// upload only after LGF reports v3 device results and approves).
+// v3 fixed get_watch array responses. Auditing v3 found two remaining
+// HTML-path edge leaks, both reproduced in synthetic tests:
+//  1. rewriteEmbedded's token pre-check only looked for adPlacements /
+//     promoted / adSlot / playerAds / adBreak, so an embedded blob whose
+//     only ad marker is e.g. inFeedAdLayoutRenderer or displayAdRenderer
+//     was skipped untouched.
+//  2. Embedded markers required exact " = " spacing, so
+//     window["ytInitialData"]={...} (no spaces) was not recognised.
+// v4 widens the token list and matches assignment markers with flexible
+// spacing/quotes. Fail-open everywhere, same as v3.
 
 (function () {
   var body = (typeof $response !== "undefined" && $response) ? $response.body : null;
@@ -19,7 +24,9 @@
     promotedSparklesWebRenderer: 1, compactPromotedVideoRenderer: 1,
     searchPyvRenderer: 1, inFeedAdLayoutRenderer: 1,
     actionCompanionAdRenderer: 1, videoMastheadAdPrimaryVideoRenderer: 1,
-    videoMastheadAdAdvertiserInfoRenderer: 1
+    videoMastheadAdAdvertiserInfoRenderer: 1,
+    promotedSparklesTextSearchRenderer: 1, instreamVideoAdRenderer: 1,
+    linearAdSequenceRenderer: 1, adPlacementRenderer: 1
   };
 
   function isAdItem(item) {
@@ -51,14 +58,18 @@
     return node;
   }
 
-  // Find `marker` (e.g. "var ytInitialData = "), then scan the JSON object
+  // Find an assignment of `name` (var ytInitialData = {...},
+  // window.ytInitialData={...}, window["ytInitialData"] = {...}, bare
+  // ytInitialData = {...}; spacing flexible), then scan the JSON object
   // that follows with brace counting that respects strings/escapes.
   // Returns {start, end} of the JSON text, or null.
-  function findJsonAfter(text, marker) {
-    var idx = text.indexOf(marker);
-    if (idx < 0) return null;
-    var start = text.indexOf("{", idx + marker.length);
-    if (start < 0 || start - idx > marker.length + 8) return null;
+  function findJsonAfter(text, name) {
+    var re = new RegExp(
+      "(?:var\\s+|window\\s*\\.\\s*|window\\s*\\[\\s*[\"']|\\b)" +
+      name + "(?:[\"']\\s*\\])?\\s*=\\s*\\{");
+    var m = re.exec(text);
+    if (!m) return null;
+    var start = m.index + m[0].length - 1;
     var depth = 0, inStr = false, esc = false;
     for (var i = start; i < text.length; i++) {
       var c = text.charAt(i);
@@ -76,16 +87,21 @@
     return null;
   }
 
-  function rewriteEmbedded(text, markers) {
+  var AD_TOKENS = ["adPlacements", "promoted", "adSlot", "playerAds",
+    "adBreak", "inFeedAd", "displayAd", "searchPyv", "actionCompanionAd",
+    "mastheadAd", "instreamVideoAd", "linearAdSequence", "adPlacement"];
+  function rewriteEmbedded(text, names) {
     var changed = false;
-    for (var m = 0; m < markers.length; m++) {
+    for (var m = 0; m < names.length; m++) {
       try {
-        var span = findJsonAfter(text, markers[m]);
+        var span = findJsonAfter(text, names[m]);
         if (!span) continue;
         var raw = text.slice(span.start, span.end);
-        if (raw.indexOf("adPlacements") < 0 && raw.indexOf("promoted") < 0 &&
-            raw.indexOf("adSlot") < 0 && raw.indexOf("playerAds") < 0 &&
-            raw.indexOf("adBreak") < 0) continue;
+        var hasAd = false;
+        for (var t = 0; t < AD_TOKENS.length; t++) {
+          if (raw.indexOf(AD_TOKENS[t]) >= 0) { hasAd = true; break; }
+        }
+        if (!hasAd) continue;
         var data = JSON.parse(raw);
         clean(data, 0);
         // Escape "</" so a string value can never close the script tag.
@@ -110,6 +126,13 @@
     if (first === "{" || first === "[") {
       // youtubei JSON response. Object root for player/browse/next;
       // ARRAY root for m.youtube.com get_watch ([0].playerResponse).
+      // Fast path: no ad token anywhere -> nothing to delete, skip the
+      // parse/stringify round-trip (device reported seconds of lag).
+      var anyAd = false;
+      for (var t2 = 0; t2 < AD_TOKENS.length; t2++) {
+        if (jsonText.indexOf(AD_TOKENS[t2]) >= 0) { anyAd = true; break; }
+      }
+      if (!anyAd && jsonText.indexOf("AdRenderer") < 0) { $done({}); return; }
       var data = JSON.parse(jsonText);
       if (!data || typeof data !== "object") { $done({}); return; }
       clean(data, 0);
@@ -117,14 +140,8 @@
       return;
     }
     var rewritten = rewriteEmbedded(body, [
-      "var ytInitialPlayerResponse = ",
-      "var ytInitialData = ",
-      "window[\"ytInitialPlayerResponse\"] = ",
-      "window[\"ytInitialData\"] = ",
-      "window.ytInitialPlayerResponse = ",
-      "window.ytInitialData = ",
-      "ytInitialPlayerResponse = ",
-      "ytInitialData = "
+      "ytInitialPlayerResponse",
+      "ytInitialData"
     ]);
     if (rewritten === null) { $done({}); return; }
     $done({ body: rewritten });
