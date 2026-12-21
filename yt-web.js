@@ -1,15 +1,12 @@
-// yt-web.js v4 DRAFT (prepared 2026-12-21 in private work, NOT uploaded;
-// upload only after LGF reports v3 device results and approves).
-// v3 fixed get_watch array responses. Auditing v3 found two remaining
-// HTML-path edge leaks, both reproduced in synthetic tests:
-//  1. rewriteEmbedded's token pre-check only looked for adPlacements /
-//     promoted / adSlot / playerAds / adBreak, so an embedded blob whose
-//     only ad marker is e.g. inFeedAdLayoutRenderer or displayAdRenderer
-//     was skipped untouched.
-//  2. Embedded markers required exact " = " spacing, so
-//     window["ytInitialData"]={...} (no spaces) was not recognised.
-// v4 widens the token list and matches assignment markers with flexible
-// spacing/quotes. Fail-open everywhere, same as v3.
+// yt-web.js v5 (prepared 2026-12-21, pending LGF approval to upload).
+// v4 device result: in-feed scroll clean, video ads gone, but homepage
+// first sponsored item remained and every video start lagged 2-3s vs
+// module disabled. v5: (1) get_watch/player JSON uses fast text rename
+// of ad keys instead of full parse+stringify; (2) module pattern drops
+// next/guide/watch/reel endpoints (large, not needed for ads) so fewer
+// responses are buffered; (3) embedded/browse cleaning also deletes
+// ad-renderer keys nested as object values, not only array items.
+// Fail-open everywhere.
 
 (function () {
   var body = (typeof $response !== "undefined" && $response) ? $response.body : null;
@@ -52,7 +49,7 @@
       return out;
     }
     for (var key in node) {
-      if (AD_KEYS[key]) { delete node[key]; continue; }
+      if (AD_KEYS[key] || AD_RENDERERS[key]) { delete node[key]; continue; }
       node[key] = clean(node[key], depth + 1);
     }
     return node;
@@ -133,9 +130,21 @@
         if (jsonText.indexOf(AD_TOKENS[t2]) >= 0) { anyAd = true; break; }
       }
       if (!anyAd && jsonText.indexOf("AdRenderer") < 0) { $done({}); return; }
+      var url = (typeof $request !== "undefined" && $request && $request.url) || "";
+      if (/\/youtubei\/v1\/(get_watch|player)(\?|$)/.test(url)) {
+        // Video-start path: rename ad keys in the raw text. No parse,
+        // no stringify, near-zero added delay. Player treats renamed
+        // keys as absent, same as deleted.
+        var renamed = jsonText.replace(
+          /"(adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams|adBreakRenderer)"/g,
+          '"no_$1"');
+        if (renamed === jsonText) { $done({}); return; }
+        $done({ body: prefix + renamed });
+        return;
+      }
       var data = JSON.parse(jsonText);
       if (!data || typeof data !== "object") { $done({}); return; }
-      clean(data, 0);
+      data = clean(data, 0);
       $done({ body: prefix + JSON.stringify(data) });
       return;
     }
