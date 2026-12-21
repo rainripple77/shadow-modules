@@ -24,7 +24,7 @@
         try {
           var r = JSON.parse(b);
           var lines = r[0].map(function (x) { return x[0]; }).join("").split("\n");
-          idxs.forEach(function (i, j) { out[i] = (lines[j] || "").trim(); });
+          idxs.forEach(function (i, j) { out[i] = lines[j] ? "·" + lines[j].trim() : ""; });
         } catch (e) {}
         if (++done === chunks.length) apply(out);
       });
@@ -40,7 +40,7 @@
           if (err || !resp || resp.status !== 200) throw new Error("relay");
           var lines = JSON.parse(b).lines;
           if (!lines || lines.length !== texts.length) throw new Error("count");
-          apply(lines.map(function (x) { return "·" + String(x || "").trim(); }));
+          apply(lines.map(function (x) { return String(x || "").trim(); }));
         } catch (e) {
           googleFallback(texts, apply);
         }
