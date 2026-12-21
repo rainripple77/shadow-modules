@@ -1,4 +1,4 @@
-// yt-web.js v10 DEBUG (temporary diagnostic, remove after test).
+// yt-web.js v11 DEBUG (temporary diagnostic, remove after test).
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
 // embedded data is not being cleaned — its embedding format may not be
@@ -115,7 +115,11 @@
 
   try {
     var dbgUrl = (typeof $request !== "undefined" && $request && $request.url) || "?";
-    try { $notification.post("yt-web debug", dbgUrl.replace(/^https:\/\/[^/]+/, ""), "len=" + body.length + " first=" + body.replace(/^\s+/, "").charAt(0) + " adSlot=" + (body.indexOf("adSlot") >= 0) + " promoted=" + (body.indexOf("promoted") >= 0)); } catch (e) {}
+    if (body.indexOf("adSlot") >= 0) {
+      var idx = body.indexOf("adSlot");
+      var ctx = body.substring(Math.max(0, idx - 40), idx + 80);
+      try { $notification.post("yt-web debug ctx", "count=" + (body.split("adSlot").length - 1), ctx); } catch (e) {}
+    }
     var trimmed = body.replace(/^\s+/, "");
     // Tolerate Google's )]}' anti-XSSI prefix line before the JSON.
     var prefix = "";
