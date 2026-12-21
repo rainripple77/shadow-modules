@@ -9,22 +9,44 @@
   if (!body) return $done({});
 
   function googleFallback(texts, apply) {
-    var chunks = [], cur = [], len = 0;
+    // Merge lines into whole sentences before Google, like Immersive
+    // Translate, then split the translation back across the lines.
+    var groups = [], cur = [];
     texts.forEach(function (t, i) {
-      if (len + t.length > 1200 && cur.length) { chunks.push(cur); cur = []; len = 0; }
-      cur.push(i); len += t.length + 1;
+      cur.push(i);
+      if (/[.!?。！？]["')\]]?$/.test(t.trim()) || cur.length >= 4) { groups.push(cur); cur = []; }
     });
-    if (cur.length) chunks.push(cur);
+    if (cur.length) groups.push(cur);
+    var chunks = [], ccur = [], len = 0;
+    groups.forEach(function (g) {
+      var glen = g.reduce(function (a, i) { return a + texts[i].length + 1; }, 0);
+      if (len + glen > 1200 && ccur.length) { chunks.push(ccur); ccur = []; len = 0; }
+      ccur.push(g); len += glen;
+    });
+    if (ccur.length) chunks.push(ccur);
     var out = new Array(texts.length), done = 0;
     if (!chunks.length) return apply(out);
-    chunks.forEach(function (idxs) {
-      var q = idxs.map(function (i) { return texts[i]; }).join("\n");
+    chunks.forEach(function (gs) {
+      var q = gs.map(function (g) { return g.map(function (i) { return texts[i]; }).join(" "); }).join("\n");
       var url = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=zh-CN&dt=t&q=" + encodeURIComponent(q);
       $httpClient.get(url, function (err, resp, b) {
         try {
           var r = JSON.parse(b);
           var lines = r[0].map(function (x) { return x[0]; }).join("").split("\n");
-          idxs.forEach(function (i, j) { out[i] = lines[j] ? "·" + lines[j].trim() : ""; });
+          gs.forEach(function (g, j) {
+            var zh = (lines[j] || "").trim();
+            if (!zh) return;
+            if (g.length === 1) { out[g[0]] = "·" + zh; return; }
+            var total = g.reduce(function (a, i) { return a + texts[i].length; }, 0), pos = 0;
+            g.forEach(function (i, k) {
+              if (k === g.length - 1) { out[i] = "·" + zh.slice(pos); return; }
+              var cut = Math.round(zh.length * (g.slice(0, k + 1).reduce(function (a, x) { return a + texts[x].length; }, 0) / total));
+              var fwd = cut; while (fwd < zh.length && !"，。；、".includes(zh[fwd - 1])) fwd++;
+              if (fwd - cut <= 6) cut = fwd;
+              cut = Math.min(cut, zh.length - (g.length - k - 1));
+              out[i] = "·" + zh.slice(pos, cut).trim(); pos = cut;
+            });
+          });
         } catch (e) {}
         if (++done === chunks.length) apply(out);
       });
