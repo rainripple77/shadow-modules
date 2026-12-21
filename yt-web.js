@@ -1,4 +1,5 @@
-// yt-web.js v11 DEBUG (temporary diagnostic, remove after test).
+// yt-web.js v12 (2026-12-21). First-screen HTML embeds data with hex-escaped
+// quotes; rename ad keys/renderers in both literal and escaped forms.
 // v5 device result: homepage first sponsored item only on first open;
 // navigating away and back (browse JSON) is clean. So first-screen HTML
 // embedded data is not being cleaned — its embedding format may not be
@@ -114,12 +115,6 @@
   }
 
   try {
-    var dbgUrl = (typeof $request !== "undefined" && $request && $request.url) || "?";
-    if (body.indexOf("adSlot") >= 0) {
-      var idx = body.indexOf("adSlot");
-      var ctx = body.substring(Math.max(0, idx - 40), idx + 80);
-      try { $notification.post("yt-web debug ctx", "count=" + (body.split("adSlot").length - 1), ctx); } catch (e) {}
-    }
     var trimmed = body.replace(/^\s+/, "");
     // Tolerate Google's )]}' anti-XSSI prefix line before the JSON.
     var prefix = "";
@@ -165,11 +160,9 @@
     // Format-agnostic fallback: whatever way the first-screen JSON is
     // embedded, renaming ad keys/renderers in the raw HTML makes the
     // client skip them. Covers script-element JSON our finder misses.
-    var renamedHtml = html.replace(
-      /"([A-Za-z]*[Aa]d[A-Za-z]*Renderer|promoted[A-Za-z]*Renderer|brandVideo[A-Za-z]*Renderer|bannerPromoRenderer|statementBannerRenderer|adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams)"/g,
-      '"no_$1"');
-    var hits = (renamedHtml.match(/"no_/g) || []).length;
-    try { $notification.post("yt-web debug", "HTML processed", "renames=" + hits + " len=" + body.length); } catch (e) {}
+    var adName = "(adSlotRenderer|inFeedAdLayoutRenderer|displayAdRenderer|promotedVideoRenderer|promotedSparklesWebRenderer|searchPyvRenderer|actionCompanionAdRenderer|mastheadAdRenderer|instreamVideoAdRenderer|linearAdSequenceRenderer|adPlacements|playerAds|adSlots|adBreakHeartbeatParams|adBreakParams)";
+    var renamedHtml = html.replace(new RegExp('"' + adName + '"', "g"), '"no_$1"');
+    renamedHtml = renamedHtml.replace(new RegExp("\\\\x22" + adName + "\\\\x22", "g"), "\\x22no_$1\\x22");
     if (renamedHtml === body) { $done({}); return; }
     $done({ body: renamedHtml });
   } catch (e) {
