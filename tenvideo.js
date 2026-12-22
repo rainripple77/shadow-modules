@@ -72,7 +72,8 @@ let message = "";
 $.desc = "", $.taskInfo = "";
 $.info=function(message){originalInfo.call($,message);$.desc+=message+"\n"};$.warn=function(message){originalWarn.call($,message);$.desc+=message+"\n"};$.error=function(message){originalError.call($,message);$.desc+=message+"\n"};
 
-if ((isGetCookie = typeof $request !== `undefined`)) {
+const isSignTrigger = typeof $request !== `undefined` && $request.url && $request.url.indexOf("tenvideo-sign-trigger") !== -1; // own copy 2026-12-22: Shortcuts fetch-URL trigger, runs in tunnel extension, no app wake needed
+if (!isSignTrigger && (isGetCookie = typeof $request !== `undefined`)) {
 	getCookie();
 	$.done();
 } else if (!$.isNode() && !txspCookie){
@@ -183,7 +184,7 @@ if ((isGetCookie = typeof $request !== `undefined`)) {
 		}
 		await SendMsg();
 	})()
-		.catch((e) => $.error(e))
+		.catch((e) => { $.error(e); $.msg($.name, "签到失败", String((e && e.message) || e || "未知错误，请查看日志")); }) // own copy 2026-12-22: failure must notify, not die silently
 		.finally(() => $.done());
 }
 
@@ -200,6 +201,7 @@ async function refresh_vusession() {
 				body: txspRefreshBody
 			};
 			$.post(opt, async (error, resp, data) => {
+				try {
 				if (safeGet(data)) {
 					var obj = JSON.parse(data);
 					if (obj.data.errcode === 0) {
@@ -208,12 +210,18 @@ async function refresh_vusession() {
 						if (txspCookie.match(/main_login=([^;]*)/)[1] === "qq"){
 							txspCookie = txspCookie.replace(/(vqq_vusession=)[^;]*/, `$1${vqq_vusession}`);
 						} else if(txspCookie.match(/main_login=([^;]*)/)[1] === "wx"){
-							txspCookie = txspCookie.replace(/(vusession=)[^;]*/, `$1${vusession}`);
+							txspCookie = txspCookie.replace(/(vusession=)[^;]*/, `$1${vqq_vusession}`);
 						}
 						$.info("刷新vusession成功")
 					} else {
 						$.warn("刷新vusession失败");
 					}
+				} else {
+					$.warn("刷新vusession无有效返回，继续用现有Cookie尝试");
+				}
+				} catch (e) {
+					$.error(e);
+				} finally {
 					resolve();
 				}
             }        
@@ -244,26 +252,29 @@ async function getVipInfo() {
 								level = obj.level;
 								score = obj.score;
 							}
-							if (obj.svip_info.vip === 1){
+							if (obj.svip_info && obj.svip_info.vip === 1){
 								isTxspSvip = true;
 								svipEndTime = obj.svip_info.endTime;
 							}
-							if (obj.sports.vip.vip === 1){
+							if (obj.sports && obj.sports.vip && obj.sports.vip.vip === 1){
 								isTxSportsVip = true;
 								txSportsEndTime = obj.sports.vip.endTime;
 								txSportsLevel = obj.sports.vip.level;
 								txSportsScore = obj.sports.vip.score;
 							}
-							if (obj.sports.svip.vip === 1){
+							if (obj.sports && obj.sports.svip && obj.sports.svip.vip === 1){
 								isTxSportsSvip = true;
 								txSportsSvipEndTime = obj.sports.svip.endTime;
 							}
 						}
 						resolve();
+					} else {
+						throw new Error(`Cookie已失效或接口无返回，请重新抓取Cookie`);
 					}
 				} catch (e) {
 					$.error(e);
-					reject(`该账号本次跳过执行\n`);
+					$.taskInfo = `签到失败：${(e && e.message) || e}\n`;
+					reject(e);
 				}
             }        
         )
@@ -296,14 +307,15 @@ async function readTxspTaskList() {
 						month_limit = obj.limit_info.month_limit;
 						let taskList = obj.task_list;
 						let txspCheckInTask = taskList && taskList.find(task => task.task_maintitle === "VIP会员每日签到");
-						isTxspCheckIn = txspCheckInTask.task_status;
+						isTxspCheckIn = txspCheckInTask ? txspCheckInTask.task_status : "";
 					}  else {
 						$.warn(`获取腾讯视频任务列表失败，异常详细信息如下\n${data}`);
 					}
-					resolve();
 				}
 			} catch (e) {
 				$.error(e);
+			} finally {
+				resolve();
 			}
 		});
 	});
@@ -325,6 +337,7 @@ async function txspCheckIn() {
 			},
 		};
 		$.get(opt, async (error, resp, data) => {
+				try {
 				var obj = JSON.parse(data);
 				var code = obj.ret;
 				if (code === 0 && obj.check_in_score != undefined) {
@@ -337,7 +350,12 @@ async function txspCheckIn() {
 					$.warn(`签到失败，异常详细信息如下\n${data}`);
 					$.taskInfo = `签到失败, 异常详细信息请查看日志\n`;
 				}
-			resolve();
+				} catch (e) {
+					$.error(e);
+					$.taskInfo = `签到失败：接口无有效返回，请查看日志\n`;
+				} finally {
+					resolve();
+				}
 		});
 	});
 }
@@ -366,14 +384,15 @@ async function readTxSportsTaskList() {
 					if (code === 0) {
 						let taskList = obj.task_list;
 						let txSportsCheckInTasks = taskList && taskList.find(task => task.task_maintitle === "每日签到");
-						isTxSportsCheckIn = txSportsCheckInTasks.task_status;
+						isTxSportsCheckIn = txSportsCheckInTasks ? txSportsCheckInTasks.task_status : "";
 					}  else {
 						$.warn(`获取腾讯视频任务列表失败，异常详细信息如下\n${data}`);
 					}
-					resolve();
 				}
 			} catch (e) {
 				$.error(e);
+			} finally {
+				resolve();
 			}
 		});
 	});
@@ -396,6 +415,7 @@ async function txSportsCheckIn() {
 			},
 		};
 		$.get(opt, async (error, resp, data) => {
+				try {
 				var obj = JSON.parse(data);
 				var code = obj.ret;
 				if (code === 0 && obj.check_in_score != undefined) {
@@ -407,8 +427,12 @@ async function txSportsCheckIn() {
 				} else {
 					$.warn(`签到失败，异常详细信息如下\n${data}`);
 					$.taskInfo += `签到失败, 异常详细信息请查看日志\n`;
-			}
-			resolve();
+				}
+				} catch (e) {
+					$.error(e);
+				} finally {
+					resolve();
+				}
 		});
 	});
 }
