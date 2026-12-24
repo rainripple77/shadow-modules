@@ -129,7 +129,7 @@ if (!isSignTrigger && (isGetCookie = typeof $request !== `undefined`)) {
 			$.info(`VIP到期时间：${txSportsEndTime}`);
 			$.info(`--------- 结束 ---------\n`);
 		}
-		if (isTxspVip){
+		if (isTxspVip || isTxspSvip){ // own copy 2026-12-24: SVIP-only response must still sign
 			$.info(`---- 开始 腾讯视频签到 ----`);
 			if (isSkipTxspCheckIn){
 				$.info(`当前设置为不进行腾讯视频签到，跳过`);
@@ -668,10 +668,10 @@ async function SendMsg() {
 		if ($.isNode()) {
 			await notify.sendNotify($.name, `${$.version}\n\n${$.desc}`);
 		} else {
-			$.msg($.name, "", `${$.version}\n${$.taskInfo}`);
+			$.msg($.name, "", `${$.version}\n${$.taskInfo || $.desc}`); // own copy 2026-12-24: empty result must show diagnostics, not version only
 		}
 	} else {
-		$.msg($.name, "", `${$.version}\n${$.taskInfo}`);
+		$.msg($.name, "", `${$.version}\n${$.taskInfo || $.desc}`); // own copy 2026-12-24: empty result must show diagnostics, not version only
 	}
 }
 
