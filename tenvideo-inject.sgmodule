@@ -1,0 +1,10 @@
+#!name=腾讯视频签到·注入版 (own)
+#!desc=打开腾讯视频会员页(Safari 或 App 会员中心)自动签到领 V 力值, 用页面自己的登录态和国内出口, 不重放凭据。结果弹通知。Maintained in rainripple77/shadow-modules.
+#!author=rainripple77
+
+[Script]
+腾讯视频注入签到 = type=http-response, pattern=^https:\/\/film\.video\.qq\.com\/x\/grade\/, requires-body=1, max-size=1048576, timeout=30, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-inject.js?v=20261228a
+腾讯视频签到结果 = type=http-request, pattern=^https:\/\/vip\.video\.qq\.com\/tenvideo-sign-result, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-inject.js?v=20261228a
+
+[MITM]
+hostname = %APPEND% film.video.qq.com, vip.video.qq.com
