@@ -59,7 +59,7 @@ if (CHECKIN_RUN) {
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261228e"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
+const SCRIPT_VERSION = "2026-11-27.r6-own20261228f"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
@@ -236,18 +236,25 @@ function setCookieVal(cookie, name, value) {
 }
 
 // 按别名表取字段,返回 { field, value };field 用来写回原位
+const LONG_KINDS = { vusession: 1, refresh: 1, openid: 1, accessToken: 1 };
 function pick(cookie, kind) {
     for (const name of ALIAS[kind]) {
         const v = getCookieVal(cookie, name);
-        if (v) return { field: name, value: v };
+        // 2026-12-28 实测:会员中心会写 vqq_refresh_token/v_t_refresh_token 长度3的占位值,
+        // 真令牌在 v_vurefresh(116)。长令牌字段短于20一律当占位跳过,不许选中。
+        if (v && !(LONG_KINDS[kind] && v.length < 20)) return { field: name, value: v };
     }
     return { field: "", value: "" };
+}
+const LONG_FIELDS = new Set([...ALIAS.vusession, ...ALIAS.refresh, ...ALIAS.openid, ...ALIAS.accessToken]);
+function isPlaceholderOverwrite(map, k, v) {
+    return LONG_FIELDS.has(k) && v.length < 20 && (map.get(k) || "").length >= 20;
 }
 
 // 增量合并:旧值打底,新值覆盖非空字段。绝不因为新请求缺某字段就把它删掉。
 function mergeCookie(oldCookie, newCookie) {
     const map = parseCookie(oldCookie);
-    for (const [k, v] of parseCookie(newCookie)) if (v) map.set(k, v);
+    for (const [k, v] of parseCookie(newCookie)) if (v && !isPlaceholderOverwrite(map, k, v)) map.set(k, v);
     return serializeCookie(map);
 }
 
@@ -307,7 +314,7 @@ function mergeSetCookie(cookie, headers) {
             const m = /^\s*([^=;\s]+)=([^;]*)/.exec(String(line).replace(/^set-cookie:\s*/i, ""));
             if (!m || !m[1] || !m[2]) continue;
             if (/^(expires|domain|path|max-age|priority|samesite|secure|httponly|version|comment)$/i.test(m[1])) continue;
-            map.set(m[1], m[2]);
+            if (!isPlaceholderOverwrite(map, m[1], m[2])) map.set(m[1], m[2]);
         }
         return serializeCookie(map);
     } catch (e) {
@@ -514,12 +521,12 @@ function applyRenew(cookie, resp, newSess, newRefresh) {
     // 同步更新所有 vusession 别名字段（v_vusession / vusession / vqq_vusession）。
     // 原来只更新 pick 命中的第一个字段，续期后裸 vusession 还是旧值，
     // g_tk 用它算就会和 v_vusession 对不上 → 金币接口报 10401。
-    if (newSess) {
+    if (newSess && newSess.length >= 20) {
         for (const name of ALIAS.vusession) {
             if (getCookieVal(out, name)) out = setCookieVal(out, name, newSess);
         }
     }
-    if (newRefresh) {
+    if (newRefresh && newRefresh.length >= 20) {
         for (const name of ALIAS.refresh) {
             if (getCookieVal(out, name)) out = setCookieVal(out, name, newRefresh);
         }
