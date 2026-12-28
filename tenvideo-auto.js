@@ -59,7 +59,7 @@ if (CHECKIN_RUN) {
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261229i"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
+const SCRIPT_VERSION = "2026-11-27.r6-own20261229j"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
@@ -883,11 +883,11 @@ async function checkin(cookie, renewMsg) {
     }
     const diag = `${probeDiag}; cookie长度=${String(cookie || "").length} vusession=${pick(cookie, "vusession").value ? "有" : "无"} refresh=${pick(cookie, "refresh").value ? "有" : "无"}${checkDiag ? "; CheckIn " + checkDiag : ""}`;
     $.log(`[响应] ${res ? JSON.stringify(res).slice(0, 200) : "无响应"} | ${diag}`);
-    if (res && res.ret === 0 && res.check_in_score != null) {
+    if (res && res.ret === 0 && res.check_in_score > 0) {
         saveStatus("ok", `签到成功 +${res.check_in_score} V力值`);
         return { ok: true, text: renewMsg, line: `✅ 签到成功，获得 ${res.check_in_score} V力值` };
     }
-    if (res && /本月.*满|活跃.*满|已满|已达上限|达到上限|上限.*已|满额/.test(JSON.stringify(res))) {
+    if (res && ((res.ret === 0 && res.check_in_score === 0) || /本月.*满|活跃.*满|已满|已达上限|达到上限|上限.*已|满额/.test(JSON.stringify(res)))) {
         saveStatus("ok", "本月活跃已满，次月重置");
         return { ok: true, text: renewMsg, line: "✨ 本月活跃已满，次月重置" };
     }
