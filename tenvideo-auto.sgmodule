@@ -1,12 +1,12 @@
 #!name=腾讯视频签到·后台版 (own)
-#!desc=App 会员中心抓一次 Cookie(含续期令牌), 之后每天 06:00 小火箭后台静默续期+签到, 锁屏可跑, 不用打开浏览器。原作 WowYiJiu, 上游 MaYIHEI/paperclip, TomCatXue/MyCookieCenter, 本仓自用副本(抽奖/领券/金币默认关)。
+#!desc=App 会员中心抓一次 Cookie(含续期令牌), 之后每天 06:00 小火箭后台静默续期+签到, 锁屏可跑, 不用打开浏览器。原作 WowYiJiu, 上游 MaYIHEI/paperclip, TomCatXue/MyCookieCenter, 本仓自用副本(抽奖/领券/金币默认关)。20261228c 诊断版: 失败通知带续期结果/任务列表探针/HTTP 状态, 定时加 wakeup。
 #!author=rainripple77
 
 [Script]
-腾讯视频抓Cookie = type=http-request, pattern=^https:\/\/(vip|pbaccess|access|film|m|activity)\.video\.qq\.com\/, requires-body=1, max-size=1048576, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228a
-腾讯视频续期收割 = type=http-response, pattern=^https:\/\/pbaccess\.video\.qq\.com\/(trpc\.anywhere_door\.account\.Account\/Refresh|trpc\.video_account_login\.web_login_trpc\.WebLoginTrpc\/NewRefresh), requires-body=1, max-size=1048576, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228a
-腾讯视频每日签到 = type=cron, cronexp="0 6 * * *", timeout=60, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228a
-腾讯视频手动触发 = type=http-request, pattern=^http:\/\/1\.1\.1\.1\/checkin\/tenvideo, timeout=60, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228a
+腾讯视频抓Cookie = type=http-request, pattern=^https:\/\/(vip|pbaccess|access|film|m|activity)\.video\.qq\.com\/, requires-body=1, max-size=1048576, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228c
+腾讯视频续期收割 = type=http-response, pattern=^https:\/\/pbaccess\.video\.qq\.com\/(trpc\.anywhere_door\.account\.Account\/Refresh|trpc\.video_account_login\.web_login_trpc\.WebLoginTrpc\/NewRefresh), requires-body=1, max-size=1048576, timeout=10, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228c
+腾讯视频每日签到 = type=cron, cronexp="0 6 * * *", timeout=60, wakeup=1, enable=true, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228c
+腾讯视频手动触发 = type=http-request, pattern=^http:\/\/1\.1\.1\.1\/checkin\/tenvideo, timeout=60, script-path=https://raw.githubusercontent.com/rainripple77/shadow-modules/main/tenvideo-auto.js?v=20261228c
 
 [MITM]
 hostname = %APPEND% vip.video.qq.com, pbaccess.video.qq.com, access.video.qq.com, film.video.qq.com, m.video.qq.com, activity.video.qq.com

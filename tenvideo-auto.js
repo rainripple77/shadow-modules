@@ -53,13 +53,13 @@ const COUPON_ON = ARG.coupon === undefined ? false : argOn(ARG.coupon, "tenvideo
 const GOLDCOIN_ON = ARG.goldcoin === undefined ? false : argOn(ARG.goldcoin, "tenvideo_goldcoin");
 
 // 补签入口:请求 http://1.1.1.1/checkin/tenvideo 时现跑一次签到,跑完把本脚本的签到状态作为响应返回
-const CHECKIN_RUN = typeof $request !== "undefined" && /^http:\/\/1\.1\.1\.1\/checkin\//.test($request.url);
+const CHECKIN_RUN = typeof $request !== "undefined" && /^http:\/\/1\.1\.1\.1\/checkin\/tenvideo/.test($request.url);
 if (CHECKIN_RUN) {
     const end = $.done.bind($);
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261228"; // own copy: lottery/coupon/goldcoin default off
+const SCRIPT_VERSION = "2026-11-27.r6-own20261228c-diag"; // own copy: lottery/coupon/goldcoin default off; diag: renew/tasklist/http evidence in notification
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
@@ -82,8 +82,18 @@ const REFRESH_APP = "https://pbaccess.video.qq.com/trpc.anywhere_door.account.Ac
 // 网页登录网关:兜底通道,回放抓到的 body
 const REFRESH_WEB = "https://pbaccess.video.qq.com/trpc.video_account_login.web_login_trpc.WebLoginTrpc/NewRefresh";
 const CHECKIN_URL = "https://vip.video.qq.com/rpc/trpc.new_task_system.task_system.TaskSystem/CheckIn?rpc_data=%7B%7D";
+const TASKLIST_URL = 'https://vip.video.qq.com/rpc/trpc.new_task_system.task_system.TaskSystem/ReadTaskList?rpc_data={"business_id":"1","platform":5}';
 const UA =
     "Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
+// 与老 i 版成功签到时一致的会员中心请求头形态
+const GRADE_HEADERS = {
+    referer: "https://film.video.qq.com/x/grade/?ptag=user.apho&ovscroll=0&hidetitlebar=1&isDarkMode=1&uiType=REGULAR",
+    origin: "https://film.video.qq.com",
+    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 QQLiveBrowser/9.01.01",
+};
+// 诊断证据(只含状态/错误/响应片段,不含 cookie 与令牌值)
+let LAST_DIAG = "";
+let RENEW_DIAG = "";
 
 // App / 会员中心 WebView 带登录态的请求都在这些域上
 const CAP_HOST_RE = /^https:\/\/(vip|pbaccess|access|film|m|activity)\.video\.qq\.com\//i;
@@ -325,6 +335,8 @@ function captureFromRequest() {
         if ($request.method === "OPTIONS") return;
         const url = $request.url || "";
         if (!CAP_HOST_RE.test(url)) return;
+        // 脚本自己发的签到/任务列表/续期请求不参与抓取合并,避免自拦截改写已存 cookie
+        if (/TaskSystem\/(CheckIn|ReadTaskList)|Account\/Refresh/i.test(url)) return;
 
         const incoming = normalizeCookie(lowerKeys($request.headers)["cookie"]);
         if (!incoming) return;
@@ -427,8 +439,10 @@ async function renewSession(cookie) {
             $.log(`[续期A] 成功 vusession 长度=${String(d.vusession).length} 令牌滚动=${d.vurefresh || d.refresh_token ? "是" : "否"}`);
             return { cookie: out, via: "app", rolled: !!(d.vurefresh || d.refresh_token) };
         }
+        RENEW_DIAG = `续期A(App): ${rf ? briefOf(rf) : "无响应 " + LAST_DIAG}`;
         $.log(`[续期A] 失败: ${rf ? briefOf(rf) : "无响应"}`);
     } else {
+        RENEW_DIAG = "续期A(App): 跳过,没有 refresh_token";
         $.log("[续期A] 跳过:没有 refresh_token");
     }
 
@@ -445,8 +459,10 @@ async function renewSession(cookie) {
             $.log(`[续期B] 成功 vusession 长度=${String(d.vusession).length}`);
             return { cookie: out, via: "web", rolled: !!d.refresh_token };
         }
+        RENEW_DIAG += `; 续期B(网页): ${rf ? briefOf(rf) : "无响应 " + LAST_DIAG}`;
         $.log(`[续期B] 失败: ${rf ? briefOf(rf) : "无响应"}`);
     } else {
+        RENEW_DIAG += "; 续期B(网页): 跳过,没有网页刷新凭据";
         $.log("[续期B] 跳过:没有网页刷新凭据(只从 App 抓的话属正常)");
     }
 
@@ -803,13 +819,24 @@ async function ensureSession() {
         $.log("[续期] 该账号无续期令牌,直接用现有 vusession");
         return { cookie, msg: "⚠️ 无续期令牌，用现有会话执行（过期需重抓）", fatal: "" };
     }
-    return { cookie, msg: "⚠️ 续期失败，用旧会话试执行", fatal: "" };
+    return { cookie, msg: `⚠️ 续期失败，用旧会话试执行\n${RENEW_DIAG}`, fatal: "" };
 }
 
 // cookie 由 ensureSession 传进来（已续期）；renewMsg 是展示文案，由调用方拼通知
 async function checkin(cookie, renewMsg) {
-    const res = await req("GET", CHECKIN_URL, cookie, null);
-    $.log(`[响应] ${res ? JSON.stringify(res).slice(0, 200) : "无响应"}`);
+    // 探针:任务列表与签到同域同鉴权。它通而 CheckIn 不通=签到接口单独被拦;都无响应=路由/Cookie 问题
+    const probe = await req("GET", TASKLIST_URL, cookie, null, GRADE_HEADERS);
+    const probeDiag = probe ? `任务列表 ret=${probe.ret}` : `任务列表无响应(${LAST_DIAG})`;
+    $.log(`[探针] ${probeDiag}`);
+    let res = await req("GET", CHECKIN_URL, cookie, null, GRADE_HEADERS);
+    let checkDiag = res ? "" : LAST_DIAG;
+    if (!res) {
+        await new Promise((r) => setTimeout(r, 2000));
+        res = await req("GET", CHECKIN_URL, cookie, null, GRADE_HEADERS);
+        if (!res) checkDiag += ` | 重试后仍无响应(${LAST_DIAG})`;
+    }
+    const diag = `${probeDiag}; cookie长度=${String(cookie || "").length} vusession=${pick(cookie, "vusession").value ? "有" : "无"} refresh=${pick(cookie, "refresh").value ? "有" : "无"}${checkDiag ? "; CheckIn " + checkDiag : ""}`;
+    $.log(`[响应] ${res ? JSON.stringify(res).slice(0, 200) : "无响应"} | ${diag}`);
     if (res && res.ret === 0 && res.check_in_score != null) {
         saveStatus("ok", `签到成功 +${res.check_in_score} V力值`);
         return { ok: true, text: renewMsg, line: `✅ 签到成功，获得 ${res.check_in_score} V力值` };
@@ -819,25 +846,28 @@ async function checkin(cookie, renewMsg) {
         return { ok: true, text: renewMsg, line: "✨ 今日已签到（之前签过了）" };
     }
     if (res && /not login|登录|token|auth|-1009|-10001/i.test(JSON.stringify(res))) {
-        saveStatus("cookie", "签到鉴权失败");
-        return { ok: false, text: renewMsg, line: `❌ 签到鉴权失败: ${JSON.stringify(res).slice(0, 160)}` };
+        saveStatus("cookie", `签到鉴权失败 | ${diag}`);
+        return { ok: false, text: renewMsg, line: `❌ 签到鉴权失败: ${JSON.stringify(res).slice(0, 160)}\n🔎 ${diag}` };
     }
-    saveStatus("fail", `签到失败: ${res ? JSON.stringify(res) : "无响应"}`);
-    return { ok: false, text: renewMsg, line: `❌ 签到失败: ${res ? JSON.stringify(res).slice(0, 160) : "无响应"}` };
+    saveStatus("fail", `签到失败: ${res ? JSON.stringify(res).slice(0, 120) : "无响应"} | ${diag}`);
+    return { ok: false, text: renewMsg, line: `❌ 签到失败: ${res ? JSON.stringify(res).slice(0, 160) : "无响应"}\n🔎 ${diag}` };
 }
 
 // ============ 请求 ============
 
-function req(method, url, cookie, body) {
+function req(method, url, cookie, body, extraHeaders) {
     return new Promise((resolve) => {
-        const headers = {
-            Cookie: cookie,
-            accept: "application/json, text/plain, */*",
-            "accept-language": "zh-CN,zh;q=0.9",
-            origin: "https://film.video.qq.com",
-            referer: "https://film.video.qq.com/",
-            "User-Agent": UA,
-        };
+        const headers = Object.assign(
+            {
+                Cookie: cookie,
+                accept: "application/json, text/plain, */*",
+                "accept-language": "zh-CN,zh;q=0.9",
+                origin: "https://film.video.qq.com",
+                referer: "https://film.video.qq.com/",
+                "User-Agent": UA,
+            },
+            extraHeaders || {}
+        );
         const opts = { url, headers };
         if (method === "POST") {
             headers["content-type"] = "application/json";
@@ -845,11 +875,19 @@ function req(method, url, cookie, body) {
         }
         const fn = method === "POST" ? $.post : $.get;
         fn.call($, opts, (err, resp, data) => {
+            const status = resp ? resp.status || resp.statusCode || "?" : "?";
             if (err) {
+                LAST_DIAG = `status=${status} err=${String(err && err.message ? err.message : err).slice(0, 120)}`;
                 $.log(`[ERROR] ${method} ${String(url).split("?")[0]}: ${$.toStr(err)}`);
                 return resolve(null);
             }
             const out = typeof data === "string" ? safeJSON(data) : data;
+            if (!out) {
+                const raw = String(data || "").replace(/\s+/g, " ").slice(0, 160);
+                LAST_DIAG = `status=${status} len=${String(data || "").length} raw=${raw || "(空)"}`;
+            } else {
+                LAST_DIAG = `status=${status}`;
+            }
             if (out && resp) out.headers = resp.headers;
             resolve(out);
         });
@@ -967,7 +1005,7 @@ if (typeof $request !== "undefined" && !CHECKIN_RUN) {
         if (fails.length) {
             // 有失败：标题简明，正文按"失败在前、成功在后"排列
             const title = fails.length === 1 ? "❌ 腾讯视频 · 有任务失败" : `❌ 腾讯视频 · ${fails.length} 项失败`;
-            notify(title, fails.concat(done).join("\n"));
+            notify(title, (head ? [head] : []).concat(fails, done).join("\n"));
         } else if (done.length) {
             // 全部成功：一条通知，首行是续期状态，其余逐项列出
             const body = (head ? [head] : []).concat(done).join("\n");
