@@ -59,7 +59,7 @@ if (CHECKIN_RUN) {
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261228d"; // own copy: lottery/coupon/goldcoin default off; diag + renew Set-Cookie parsing
+const SCRIPT_VERSION = "2026-11-27.r6-own20261228e"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
@@ -495,6 +495,16 @@ async function renewSession(cookie) {
         $.log("[续期B] 跳过:没有网页刷新凭据(只从 App 抓的话属正常)");
     }
 
+    // e 版诊断:三元组实际命中的字段名 + 全部鉴权字段清单/长度 + 别名相等布尔(不带值)
+    try {
+        const map = parseCookie(cookie);
+        const authNames = [...ALIAS.vuid, ...ALIAS.vusession, ...ALIAS.refresh, ...ALIAS.login, ...ALIAS.openid, ...ALIAS.accessToken, ...ALIAS.appid];
+        const present = authNames.filter((n) => map.get(n)).map((n) => `${n}:${String(map.get(n)).length}`);
+        const eq = (a, b) => (map.get(a) && map.get(b) ? String(map.get(a) === map.get(b)) : "-");
+        RENEW_DIAG += `\n三元组命中: vuid=${pick(cookie, "vuid").field || "无"} vusession=${pick(cookie, "vusession").field || "无"} refresh=${pick(cookie, "refresh").field || "无"} main_login=${pick(cookie, "login").value || "无"}`;
+        RENEW_DIAG += `\n鉴权字段: ${present.join(" ") || "无"}`;
+        RENEW_DIAG += `\n别名相等: vqq_vusession=v_vusession:${eq("vqq_vusession", "v_vusession")} v_vusession=vusession:${eq("v_vusession", "vusession")} vqq_refresh_token=v_vurefresh:${eq("vqq_refresh_token", "v_vurefresh")} v_vurefresh=vurefresh:${eq("v_vurefresh", "vurefresh")}`;
+    } catch (e) {}
     return null;
 }
 
