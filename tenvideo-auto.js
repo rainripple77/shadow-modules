@@ -59,7 +59,7 @@ if (CHECKIN_RUN) {
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261228c-diag"; // own copy: lottery/coupon/goldcoin default off; diag: renew/tasklist/http evidence in notification
+const SCRIPT_VERSION = "2026-11-27.r6-own20261228d"; // own copy: lottery/coupon/goldcoin default off; diag + renew Set-Cookie parsing
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
@@ -94,6 +94,7 @@ const GRADE_HEADERS = {
 // 诊断证据(只含状态/错误/响应片段,不含 cookie 与令牌值)
 let LAST_DIAG = "";
 let RENEW_DIAG = "";
+let LAST_HEADERS = null;
 
 // App / 会员中心 WebView 带登录态的请求都在这些域上
 const CAP_HOST_RE = /^https:\/\/(vip|pbaccess|access|film|m|activity)\.video\.qq\.com\//i;
@@ -415,6 +416,23 @@ function captureFromResponse() {
 
 // ============ 续期(cron 阶段)============
 
+// Set-Cookie 里实际下发的字段名(只报名字,不报值),续期诊断用
+function setCookieNames(headers) {
+    try {
+        const sc = lowerKeys(headers)["set-cookie"];
+        if (!sc) return [];
+        const list = Array.isArray(sc) ? sc : String(sc).split(/\n/);
+        const names = [];
+        for (const line of list) {
+            const m = /^\s*([^=;\s]+)=/.exec(String(line).replace(/^set-cookie:\s*/i, ""));
+            if (m && !/^(expires|domain|path|max-age|priority|samesite|secure|httponly|version|comment)$/i.test(m[1])) names.push(m[1]);
+        }
+        return names;
+    } catch (e) {
+        return [];
+    }
+}
+
 // 返回 { cookie, via } 或 null
 async function renewSession(cookie) {
     const vuid = pick(cookie, "vuid").value;
@@ -434,12 +452,17 @@ async function renewSession(cookie) {
         const rf = await req("POST", REFRESH_APP, cookie, body);
         debug(rf, "Account/Refresh");
         const d = (rf && (rf.data || rf)) || {};
-        if (rf && d.vusession) {
-            const out = applyRenew(cookie, rf, d.vusession, d.vurefresh || d.refresh_token);
-            $.log(`[续期A] 成功 vusession 长度=${String(d.vusession).length} 令牌滚动=${d.vurefresh || d.refresh_token ? "是" : "否"}`);
-            return { cookie: out, via: "app", rolled: !!(d.vurefresh || d.refresh_token) };
+        // 2026-12-28 实测:该接口回 200 空 body,新会话可能只在 Set-Cookie 头里
+        const scNamesA = setCookieNames(LAST_HEADERS);
+        const mergedA = mergeSetCookie(cookie, LAST_HEADERS);
+        const sessA = d.vusession || (scNamesA.some((n) => ALIAS.vusession.includes(n)) ? pick(mergedA, "vusession").value : "");
+        if (sessA) {
+            const rolledA = !!(d.vurefresh || d.refresh_token || scNamesA.some((n) => ALIAS.refresh.includes(n)));
+            const out = applyRenew(cookie, rf || { headers: LAST_HEADERS }, sessA, d.vurefresh || d.refresh_token);
+            $.log(`[续期A] 成功 vusession 长度=${String(sessA).length} 令牌滚动=${rolledA ? "是" : "否"} set-cookie=${scNamesA.join(",") || "无"}`);
+            return { cookie: out, via: "app", rolled: rolledA };
         }
-        RENEW_DIAG = `续期A(App): ${rf ? briefOf(rf) : "无响应 " + LAST_DIAG}`;
+        RENEW_DIAG = `续期A(App): ${rf ? briefOf(rf) : "无响应 " + LAST_DIAG} set-cookie=${scNamesA.join(",") || "无"}`;
         $.log(`[续期A] 失败: ${rf ? briefOf(rf) : "无响应"}`);
     } else {
         RENEW_DIAG = "续期A(App): 跳过,没有 refresh_token";
@@ -454,12 +477,18 @@ async function renewSession(cookie) {
         const rf = await req("POST", REFRESH_WEB, webCookie, webBody);
         debug(rf, "NewRefresh");
         const d = (rf && (rf.data || rf)) || {};
-        if (rf && d.vusession) {
-            const out = applyRenew(mergeCookie(webCookie, cookie), rf, d.vusession, d.refresh_token);
-            $.log(`[续期B] 成功 vusession 长度=${String(d.vusession).length}`);
-            return { cookie: out, via: "web", rolled: !!d.refresh_token };
+        // 2026-12-28 实测:回 ret=0 但 body 无 vusession,新会话可能只在 Set-Cookie 头里
+        const scNamesB = setCookieNames(LAST_HEADERS);
+        const baseB = mergeCookie(webCookie, cookie);
+        const mergedB = mergeSetCookie(baseB, LAST_HEADERS);
+        const sessB = d.vusession || (scNamesB.some((n) => ALIAS.vusession.includes(n)) ? pick(mergedB, "vusession").value : "");
+        if (sessB) {
+            const rolledB = !!(d.refresh_token || scNamesB.some((n) => ALIAS.refresh.includes(n)));
+            const out = applyRenew(baseB, rf || { headers: LAST_HEADERS }, sessB, d.refresh_token);
+            $.log(`[续期B] 成功 vusession 长度=${String(sessB).length} set-cookie=${scNamesB.join(",") || "无"}`);
+            return { cookie: out, via: "web", rolled: rolledB };
         }
-        RENEW_DIAG += `; 续期B(网页): ${rf ? briefOf(rf) : "无响应 " + LAST_DIAG}`;
+        RENEW_DIAG += `; 续期B(网页): ${rf ? briefOf(rf) : "无响应 " + LAST_DIAG} set-cookie=${scNamesB.join(",") || "无"}`;
         $.log(`[续期B] 失败: ${rf ? briefOf(rf) : "无响应"}`);
     } else {
         RENEW_DIAG += "; 续期B(网页): 跳过,没有网页刷新凭据";
@@ -876,6 +905,7 @@ function req(method, url, cookie, body, extraHeaders) {
         const fn = method === "POST" ? $.post : $.get;
         fn.call($, opts, (err, resp, data) => {
             const status = resp ? resp.status || resp.statusCode || "?" : "?";
+            LAST_HEADERS = resp ? resp.headers || null : null;
             if (err) {
                 LAST_DIAG = `status=${status} err=${String(err && err.message ? err.message : err).slice(0, 120)}`;
                 $.log(`[ERROR] ${method} ${String(url).split("?")[0]}: ${$.toStr(err)}`);
