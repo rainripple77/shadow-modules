@@ -59,7 +59,7 @@ if (CHECKIN_RUN) {
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261228f"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
+const SCRIPT_VERSION = "2026-11-27.r6-own20261228h"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
