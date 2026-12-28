@@ -59,7 +59,7 @@ if (CHECKIN_RUN) {
     $.done = () => end({ response: { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" }, body: $.getdata("tenvideo_status") || "{}" } });
 }
 
-const SCRIPT_VERSION = "2026-11-27.r6-own20261228h"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
+const SCRIPT_VERSION = "2026-11-27.r6-own20261229i"; // own copy: lottery/coupon/goldcoin default off; diag + triplet field diag
 $.log(`[INFO] 脚本版本 ${SCRIPT_VERSION}  抓取=${CAPTURE_ON ? "开" : "关"} 签到=${CHECKIN_ON ? "开" : "关"}`);
 
 // ---------- 存储键 ----------
@@ -371,10 +371,10 @@ function captureFromRequest() {
 
         if (!idBefore) {
             $.setdata("", K.status); // 全新 cookie,旧体检结果作废
-            notify("✅ 腾讯视频 Cookie 获取成功", rtNow ? "已含续期令牌,自动签到已可用" : "只有会话令牌,建议再进一次会员中心");
+            $.log(`[capture] 首次抓取已静默落库 refresh=${rtNow ? "有" : "无"}`);
         } else if (idBefore !== idAfter) {
             $.setdata("", K.status);
-            notify("✅ 腾讯视频 Cookie 已更新", "登录账号或续期令牌变了");
+            $.log("[capture] 登录账号或续期令牌已变化,已静默更新");
         } else {
             $.log("[capture] 仅会话轮换,已静默更新");
         }
@@ -886,6 +886,10 @@ async function checkin(cookie, renewMsg) {
     if (res && res.ret === 0 && res.check_in_score != null) {
         saveStatus("ok", `签到成功 +${res.check_in_score} V力值`);
         return { ok: true, text: renewMsg, line: `✅ 签到成功，获得 ${res.check_in_score} V力值` };
+    }
+    if (res && /本月.*满|活跃.*满|已满|已达上限|达到上限|上限.*已|满额/.test(JSON.stringify(res))) {
+        saveStatus("ok", "本月活跃已满，次月重置");
+        return { ok: true, text: renewMsg, line: "✨ 本月活跃已满，次月重置" };
     }
     if (res && (res.ret === -2002 || /已签|already|has check in/i.test(res.err_msg || ""))) {
         saveStatus("ok", "今日已签到");
